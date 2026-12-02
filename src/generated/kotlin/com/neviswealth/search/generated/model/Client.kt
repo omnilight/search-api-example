@@ -25,12 +25,14 @@ package com.neviswealth.search.generated.model
 
 
 import com.fasterxml.jackson.annotation.JsonProperty
+import com.fasterxml.jackson.annotation.JsonValue
 
 /**
  * @param id
  * @param firstName
  * @param lastName
  * @param email
+ * @param status
  * @param socialLinks
  * @param createdAt
  * @param description
@@ -59,6 +61,11 @@ data class Client (
     @param:com.fasterxml.jackson.annotation.JsonSetter(nulls = com.fasterxml.jackson.annotation.Nulls.FAIL)
     val email: kotlin.String,
 
+    @param:JsonProperty(value = "status", required = true)
+    @get:JsonProperty("status")
+    @param:com.fasterxml.jackson.annotation.JsonSetter(nulls = com.fasterxml.jackson.annotation.Nulls.FAIL)
+    val status: Client.Status,
+
     @param:JsonProperty(value = "social_links", required = true)
     @get:JsonProperty("social_links")
     @param:com.fasterxml.jackson.annotation.JsonSetter(nulls = com.fasterxml.jackson.annotation.Nulls.FAIL)
@@ -75,6 +82,13 @@ data class Client (
 
 ) {
 
+    /**
+     * Values: prospect,active
+     */
+    enum class Status(@get:JsonValue val value: kotlin.String) {
+        @JsonProperty(value = "prospect") prospect("prospect"),
+        @JsonProperty(value = "active") active("active");
+    }
 
 }
 

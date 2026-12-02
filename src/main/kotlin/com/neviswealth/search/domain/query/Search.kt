@@ -1,6 +1,7 @@
 package com.neviswealth.search.domain.query
 
 import com.neviswealth.search.config.SearchConfig
+import com.neviswealth.search.domain.client.ClientStatus
 import com.neviswealth.search.domain.llm.LlmClient
 import com.neviswealth.search.domain.llm.LlmTransientException
 import jakarta.enterprise.context.ApplicationScoped
@@ -32,6 +33,7 @@ class Search
         fun search(
             rawQuery: String,
             type: String?,
+            clientStatus: String?,
             limitOverride: Int?,
         ): List<SearchHit> {
             val query = rawQuery.trim()
@@ -61,6 +63,13 @@ class Search
                 }
                 else -> throw InvalidSearchQueryException("type must be 'client' or 'document'")
             }
+            val statusFilter =
+                when (clientStatus) {
+                    null -> null
+                    "prospect" -> ClientStatus.PROSPECT
+                    "active" -> ClientStatus.ACTIVE
+                    else -> throw InvalidSearchQueryException("client_status must be 'prospect' or 'active'")
+                }
 
             val tokenized = QueryTokenizer.tokenize(query)
             val minSimilarity = lexical.minSimilarity()
@@ -92,6 +101,7 @@ class Search
                         chunkCandidates = config.semantic().chunkCandidates(),
                         wantClients = wantClients,
                         wantDocuments = wantDocuments,
+                        clientStatus = statusFilter,
                     ),
                 )
 

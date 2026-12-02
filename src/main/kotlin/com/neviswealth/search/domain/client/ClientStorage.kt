@@ -9,7 +9,13 @@ interface ClientStorage {
         email: String,
         description: String?,
         socialLinks: List<String>,
+        status: ClientStatus,
     ): Client
 
     fun findById(id: UUID): Client?
+
+    fun updateStatus(
+        id: UUID,
+        status: ClientStatus,
+    ): Client?
 }

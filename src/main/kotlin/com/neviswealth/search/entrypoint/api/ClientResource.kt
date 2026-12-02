@@ -2,12 +2,15 @@ package com.neviswealth.search.entrypoint.api
 
 import com.neviswealth.search.domain.client.CreateClient
 import com.neviswealth.search.domain.client.FindClient
+import com.neviswealth.search.domain.client.UpdateClientStatus
 import com.neviswealth.search.generated.model.CreateClientRequest
+import com.neviswealth.search.generated.model.UpdateClientRequest
 import jakarta.inject.Inject
 import jakarta.validation.Valid
 import jakarta.ws.rs.Consumes
 import jakarta.ws.rs.GET
 import jakarta.ws.rs.NotFoundException
+import jakarta.ws.rs.PATCH
 import jakarta.ws.rs.POST
 import jakarta.ws.rs.Path
 import jakarta.ws.rs.PathParam
@@ -26,6 +29,7 @@ class ClientResource
     constructor(
         private val createClient: CreateClient,
         private val findClient: FindClient,
+        private val updateClientStatus: UpdateClientStatus,
     ) {
         @POST
         @Consumes(MediaType.APPLICATION_JSON)
@@ -52,4 +56,12 @@ class ClientResource
         fun get(
             @PathParam("id") id: UUID,
         ): ClientDto = findClient.find(id)?.toDto() ?: throw NotFoundException("Client $id not found")
+
+        @PATCH
+        @Path("{id}")
+        @Consumes(MediaType.APPLICATION_JSON)
+        fun update(
+            @PathParam("id") id: UUID,
+            @Valid request: UpdateClientRequest,
+        ): ClientDto = updateClientStatus.update(id, request.status.toDomain()).toDto()
     }

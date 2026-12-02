@@ -14,6 +14,10 @@ post() {
   curl -sf -X POST -H 'Content-Type: application/json' -d "$2" "$BASE$1"
 }
 
+patch() {
+  curl -sf -X PATCH -H 'Content-Type: application/json' -d "$2" "$BASE$1"
+}
+
 # Extracts the "id" field from a JSON body (id is the first field).
 json_id() {
   sed -E 's/.*"id":"([^"]+)".*/\1/'
@@ -60,6 +64,11 @@ BOB_ID=$(post /clients '{
   "description": "Music royalty income advisory"
 }' | json_id)
 echo "Bob Marley ($BOB_ID)"
+
+echo ""
+echo "=== Activating onboarding-complete clients (new clients start as prospects) ==="
+patch "/clients/$JOHN_ID" '{"status": "active"}' >/dev/null
+patch "/clients/$ALICE_ID" '{"status": "active"}' >/dev/null
 
 echo ""
 echo "=== Creating demo documents ==="
@@ -111,6 +120,10 @@ echo ""
 echo ""
 echo "=== Example 4: search 'bank statement' with type=document ==="
 curl -sf "$BASE/search?q=bank%20statement&type=document"
+echo ""
+echo ""
+echo "=== Example 5: search 'Marley' restricted to prospects ==="
+curl -sf "$BASE/search?q=Marley&client_status=prospect"
 echo ""
 echo ""
 echo "=== Documents of John Doe (with generated summaries) ==="

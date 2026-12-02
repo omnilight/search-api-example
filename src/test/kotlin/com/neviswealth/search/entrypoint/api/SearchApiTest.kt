@@ -7,6 +7,7 @@ import io.quarkus.test.junit.QuarkusTest
 import io.quarkus.test.junit.TestProfile
 import io.restassured.RestAssured.given
 import io.restassured.http.ContentType
+import io.restassured.response.ValidatableResponse
 import jakarta.inject.Inject
 import org.hamcrest.Matchers.containsString
 import org.hamcrest.Matchers.emptyString
@@ -159,6 +160,106 @@ class SearchApiTest {
             .then()
             .statusCode(409)
             .contentType(containsString("application/problem+json"))
+    }
+
+    @Test
+    fun `new clients start as prospects`() {
+        val email = "prospect-${System.nanoTime()}@example.com"
+        val clientId =
+            given()
+                .contentType(ContentType.JSON)
+                .body("""{"first_name":"Peter","last_name":"Prospect","email":"$email"}""")
+                .`when`()
+                .post("/clients")
+                .then()
+                .statusCode(201)
+                .body("status", equalTo("prospect"))
+                .extract()
+                .path<String>("id")
+
+        given()
+            .`when`()
+            .get("/clients/{id}", clientId)
+            .then()
+            .statusCode(200)
+            .body("status", equalTo("prospect"))
+    }
+
+    @Test
+    fun `patch changes the client status`() {
+        val clientId = createClient("Alice", "Active", "active-${System.nanoTime()}@example.com", null)
+
+        setStatus(clientId, "active")
+            .statusCode(200)
+            .body("status", equalTo("active"))
+
+        given()
+            .`when`()
+            .get("/clients/{id}", clientId)
+            .then()
+            .statusCode(200)
+            .body("status", equalTo("active"))
+
+        setStatus(clientId, "prospect")
+            .statusCode(200)
+            .body("status", equalTo("prospect"))
+    }
+
+    @Test
+    fun `patch of an unknown client returns not found`() {
+        setStatus(UUID.randomUUID().toString(), "active")
+            .statusCode(404)
+            .contentType(containsString("application/problem+json"))
+    }
+
+    @Test
+    fun `patch rejects an unknown status`() {
+        val clientId = createClient("Bob", "Bogus", "bogus-${System.nanoTime()}@example.com", null)
+        setStatus(clientId, "bogus")
+            .statusCode(400)
+    }
+
+    @Test
+    fun `search filters clients by status`() {
+        val token = "statusfilter${System.nanoTime()}"
+        val prospectId = createClient("Nina", token, "nina-$token@example.com", null)
+        val activeId = createClient("Nora", token, "nora-$token@example.com", null)
+        setStatus(activeId, "active").statusCode(200)
+
+        given()
+            .queryParam("q", token)
+            .queryParam("type", "client")
+            .queryParam("client_status", "prospect")
+            .`when`()
+            .get("/search")
+            .then()
+            .statusCode(200)
+            .body("size()", equalTo(1))
+            .body("[0].client.id", equalTo(prospectId))
+            .body("[0].client.status", equalTo("prospect"))
+
+        given()
+            .queryParam("q", token)
+            .queryParam("type", "client")
+            .queryParam("client_status", "active")
+            .`when`()
+            .get("/search")
+            .then()
+            .statusCode(200)
+            .body("size()", equalTo(1))
+            .body("[0].client.id", equalTo(activeId))
+            .body("[0].client.status", equalTo("active"))
+    }
+
+    @Test
+    fun `search rejects a bogus client status`() {
+        given()
+            .queryParam("q", "x")
+            .queryParam("client_status", "bogus")
+            .`when`()
+            .get("/search")
+            .then()
+            .statusCode(400)
     }
 
     @Test
@@ -361,6 +462,17 @@ class SearchApiTest {
             .then()
             .statusCode(400)
     }
+
+    private fun setStatus(
+        clientId: String,
+        status: String,
+    ): ValidatableResponse =
+        given()
+            .contentType(ContentType.JSON)
+            .body("""{"status":"$status"}""")
+            .`when`()
+            .patch("/clients/{id}", clientId)
+            .then()
 
     private fun createClient(
         first: String,

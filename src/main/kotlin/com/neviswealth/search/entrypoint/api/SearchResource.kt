@@ -20,6 +20,7 @@ class SearchResource
         fun search(
             @QueryParam("q") q: String?,
             @QueryParam("type") type: String?,
+            @QueryParam("client_status") clientStatus: String?,
             @QueryParam("limit") limit: Int?,
-        ): List<SearchResultDto> = search.search(q.orEmpty(), type, limit).map { it.toDto() }
+        ): List<SearchResultDto> = search.search(q.orEmpty(), type, clientStatus, limit).map { it.toDto() }
     }

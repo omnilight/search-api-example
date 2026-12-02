@@ -8,10 +8,14 @@ Search across clients and their documents. The service uses Kotlin, Quarkus, Pos
 | --- | --- |
 | `POST /clients` | Create a client |
 | `GET /clients/{id}` | Fetch a client |
+| `PATCH /clients/{id}` | Change a client's status (`prospect` or `active`) |
 | `POST /clients/{client_id}/documents` | Attach a document to a client |
 | `GET /clients/{client_id}/documents` | List a client's documents with cursor pagination |
 | `GET /clients/{client_id}/documents/{document_id}` | Fetch a document with its content and summary |
 | `GET /search?q=...` | Search clients by email, name or description and documents by text or meaning |
+
+New clients start as `prospect`; `PATCH /clients/{id}` moves them to `active`.
+`/search` accepts `client_status=prospect|active` to restrict client hits.
 
 ## How it works
 

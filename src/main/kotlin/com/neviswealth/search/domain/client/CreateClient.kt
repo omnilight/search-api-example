@@ -24,5 +24,7 @@ class CreateClient
                 email = email.trim().lowercase(),
                 description = description?.trim()?.takeIf { it.isNotEmpty() },
                 socialLinks = socialLinks.orEmpty(),
+                // A new client has not started working with us yet.
+                status = ClientStatus.PROSPECT,
             )
     }

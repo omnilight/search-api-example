@@ -1,6 +1,7 @@
 package com.neviswealth.search.storage.postgres
 
 import com.neviswealth.search.domain.client.Client
+import com.neviswealth.search.domain.client.ClientStatus
 import com.neviswealth.search.domain.document.Document
 import com.neviswealth.search.domain.document.DocumentMeta
 import org.postgresql.util.PGobject
@@ -22,6 +23,7 @@ internal object PgJdbc {
             firstName = rs.getString("first_name"),
             lastName = rs.getString("last_name"),
             email = rs.getString("email"),
+            status = ClientStatus.fromWire(rs.getString("status")),
             description = rs.getString("description"),
             socialLinks = (rs.getArray("social_links").array as Array<*>).map { it.toString() },
             createdAt = rs.getObject("created_at", OffsetDateTime::class.java),

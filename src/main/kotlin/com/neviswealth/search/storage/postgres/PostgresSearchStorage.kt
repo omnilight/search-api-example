@@ -3,8 +3,10 @@ package com.neviswealth.search.storage.postgres
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.neviswealth.search.domain.client.Client
+import com.neviswealth.search.domain.client.ClientStatus
 import com.neviswealth.search.domain.document.DocumentMeta
 import com.neviswealth.search.domain.query.SearchStorage
+import com.neviswealth.search.domain.query.SearchStorage.CandidateCriteria
 import jakarta.enterprise.context.ApplicationScoped
 import jakarta.inject.Inject
 import java.sql.PreparedStatement
@@ -35,13 +37,7 @@ class PostgresSearchStorage
     ) : SearchStorage {
         override fun findCandidates(criteria: SearchStorage.CandidateCriteria): SearchStorage.CandidateSet {
             dataSource.connection.use { connection ->
-                val sql =
-                    if (criteria.queryVector != null) {
-                        SEARCH_WITH_VECTOR_SQL
-                    } else {
-                        // Embedding unavailable: same statement shape, no vector branch.
-                        SEARCH_LEXICAL_ONLY_SQL
-                    }
+                val sql = searchSql(criteria)
                 val clients = mutableListOf<SearchStorage.ClientMatch>()
                 val lexical = mutableListOf<SearchStorage.DocumentCandidate>()
                 val semantic = mutableListOf<SearchStorage.DocumentCandidate>()
@@ -87,11 +83,12 @@ class PostgresSearchStorage
 
             // client branch: 4 sims, 4 hit flags, 4 ~ predicates (regex), 4 % predicates
             // (phrase: the operator compares trigram similarity against the query phrase),
-            // candidate LIMIT, LIMIT
+            // optional status filter, candidate LIMIT, LIMIT
             repeat(4) { statement.setString(++i, phrase) }
             repeat(4) { statement.setString(++i, regex) }
             repeat(4) { statement.setString(++i, regex) }
             repeat(4) { statement.setString(++i, phrase) }
+            criteria.clientStatus?.let { statement.setString(++i, it.wireValue) }
             statement.setInt(++i, clientCandidateLimit)
             statement.setInt(++i, clientLimit)
 
@@ -136,6 +133,7 @@ class PostgresSearchStorage
                     firstName = payload["first_name"].asText(),
                     lastName = payload["last_name"].asText(),
                     email = payload["email"].asText(),
+                    status = ClientStatus.fromWire(payload["status"].asText()),
                     description = payload["description"].takeUnless { it.isNull }?.asText(),
                     socialLinks = payload["social_links"].map { it.asText() },
                     createdAt = OffsetDateTime.parse(payload["created_at"].asText()),
@@ -224,7 +222,10 @@ class PostgresSearchStorage
                     tokens.joinToString("|") { token -> regexSpecial.replace(token) { "\\${it.value}" } }
                 }
 
-            private fun branches(extra: String): String =
+            private fun branches(
+                extra: String,
+                clientStatusFilter: String,
+            ): String =
                 """
                 WITH
                 client_branch AS (
@@ -232,7 +233,7 @@ class PostgresSearchStorage
                     FROM (
                         SELECT *
                         FROM (
-                            SELECT c.id, c.first_name, c.last_name, c.email, c.description, c.social_links, c.created_at,
+                            SELECT c.id, c.first_name, c.last_name, c.email, c.status, c.description, c.social_links, c.created_at,
                                    similarity(lower(c.email), ?) AS sim_email,
                                    similarity(lower(c.first_name), ?) AS sim_first_name,
                                    similarity(lower(c.last_name), ?) AS sim_last_name,
@@ -242,14 +243,17 @@ class PostgresSearchStorage
                                    (lower(c.last_name) ~ ?) AS hit_last_name,
                                    (lower(coalesce(c.description, '')) ~ ?) AS hit_description
                             FROM clients c
-                            WHERE lower(c.email) ~ ?
-                               OR lower(c.first_name) ~ ?
-                               OR lower(c.last_name) ~ ?
-                               OR lower(coalesce(c.description, '')) ~ ?
-                               OR lower(c.email) % ?
-                               OR lower(c.first_name) % ?
-                               OR lower(c.last_name) % ?
-                               OR lower(coalesce(c.description, '')) % ?
+                            WHERE (
+                                lower(c.email) ~ ?
+                                OR lower(c.first_name) ~ ?
+                                OR lower(c.last_name) ~ ?
+                                OR lower(coalesce(c.description, '')) ~ ?
+                                OR lower(c.email) % ?
+                                OR lower(c.first_name) % ?
+                                OR lower(c.last_name) % ?
+                                OR lower(coalesce(c.description, '')) % ?
+                            )
+                            $clientStatusFilter
                             LIMIT ?
                         ) capped
                         ORDER BY GREATEST(sim_email, sim_first_name, sim_last_name, sim_description) DESC
@@ -312,9 +316,15 @@ class PostgresSearchStorage
                 UNION ALL SELECT kind, payload FROM lexical_branch
                 """
 
-            val SEARCH_WITH_VECTOR_SQL =
-                branches(VECTOR_BRANCH) + "\n" + UNION + "\nUNION ALL SELECT kind, payload FROM semantic_branch"
-
-            val SEARCH_LEXICAL_ONLY_SQL = branches("") + "\n" + UNION
+            /** One statement shape per request: the status filter and the vector branch are optional. */
+            fun searchSql(criteria: CandidateCriteria): String {
+                val withVector = criteria.queryVector != null
+                val sql =
+                    branches(
+                        extra = if (withVector) VECTOR_BRANCH else "",
+                        clientStatusFilter = if (criteria.clientStatus != null) "AND c.status = ?" else "",
+                    ) + "\n" + UNION
+                return if (withVector) "$sql\nUNION ALL SELECT kind, payload FROM semantic_branch" else sql
+            }
         }
     }

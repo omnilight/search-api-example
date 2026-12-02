@@ -1,6 +1,7 @@
 package com.neviswealth.search.domain.query
 
 import com.neviswealth.search.domain.client.Client
+import com.neviswealth.search.domain.client.ClientStatus
 import com.neviswealth.search.domain.document.DocumentMeta
 import java.util.UUID
 
@@ -27,6 +28,8 @@ interface SearchStorage {
         val chunkCandidates: Int,
         val wantClients: Boolean,
         val wantDocuments: Boolean,
+        /** Restricts client hits; document hits keep their own scope. */
+        val clientStatus: ClientStatus?,
     )
 
     data class CandidateSet(
